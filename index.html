@@ -155,6 +155,45 @@ header p{ margin: 2px 0 0; color: var(--muted); font-size: 10.5px; }
   color: var(--blue);
   margin-bottom: 10px;
 }
+.add-btn.import{
+  border-style: solid;
+  border-color: rgba(90,209,138,0.4);
+  color: var(--good);
+  margin-bottom: 10px;
+}
+
+/* ---- modal de importar lançamentos ---- */
+.import-text{
+  font-family: 'IBM Plex Mono', monospace !important;
+  font-size: 14px !important;
+  min-height: 110px !important;
+  white-space: pre;
+  overflow-x: auto;
+}
+.import-summary{ font-size: 12px; color: var(--muted); margin: 10px 0 6px; }
+.import-preview{
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 4px;
+}
+.import-preview:empty{ display:none; }
+.import-row{
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+  word-break: break-word;
+}
+.import-row:last-child{ border-bottom:none; }
+.import-row .n{ font-weight: 600; color: var(--text); }
+.import-row .m{ color: var(--muted); }
+.import-row.ok .mark{ color: var(--good); font-weight:700; }
+.import-row.err{ background: rgba(255,93,93,0.07); }
+.import-row.err .mark, .import-row.err .why{ color: var(--danger); }
+.import-row .src{ font-family:'IBM Plex Mono', monospace; color: var(--muted); }
+#confirmImport:disabled{ opacity: 0.4; cursor: default; }
 
 /* ---- modal de registro em lote ---- */
 .batch-toolbar{ display:flex; gap:8px; margin: 12px 0 8px; }
@@ -863,6 +902,7 @@ body.printing #reportArea{
   <button class="backup-status" id="backupStatus"></button>
 
   <button class="add-btn batch" id="btnBatch" data-i18n="batchBtn">⚡ Registrar em várias ferramentas</button>
+  <button class="add-btn import" id="btnImport" data-i18n="importBtn">📥 Importar lançamentos</button>
   <button class="add-btn copy" id="btnCopyTools" style="display:none;"></button>
   <button class="add-btn" id="toggleForm" data-i18n="addToolBtn">+ Nova ferramenta</button>
 
@@ -1120,6 +1160,28 @@ body.printing #reportArea{
   </div>
 </div>
 
+<!-- modal: importar lançamentos colando um texto (só soma, nunca apaga) -->
+<div class="overlay" id="importOverlay">
+  <div class="modal">
+    <p class="card-title" data-i18n="modalImportTitle">Importar lançamentos</p>
+    <p class="modal-sub" data-i18n="modalImportSub">Cole o texto, uma linha por lançamento: máquina | ferramenta | quantidade | data (opcional). O app só soma ao uso, nada é apagado.</p>
+    <div class="field">
+      <label data-i18n="importTextLabel">Texto dos lançamentos</label>
+      <textarea id="i-text" class="import-text" rows="6" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false"></textarea>
+    </div>
+    <div class="field">
+      <label data-i18n="importDateLabel">Data e hora (para linhas sem data)</label>
+      <input type="datetime-local" id="i-datetime">
+    </div>
+    <p class="import-summary" id="importSummary"></p>
+    <div class="import-preview" id="importPreview"></div>
+    <div class="form-actions">
+      <button class="btn ghost" id="cancelImport" data-i18n="btnCancel">Cancelar</button>
+      <button class="btn primary" id="confirmImport">Importar</button>
+    </div>
+  </div>
+</div>
+
 <!-- modal: copiar ferramentas para a outra máquina -->
 <div class="overlay" id="copyOverlay">
   <div class="modal">
@@ -1366,6 +1428,33 @@ const I18N = {
     btnConfirmCopy: "Copiar",
     copyNoneSelected: "Marque pelo menos uma ferramenta.",
     copyDone: (n, to) => `${n} ${n === 1 ? 'ferramenta copiada' : 'ferramentas copiadas'} para ${to}.`,
+    importBtn: "📥 Importar lançamentos",
+    modalImportTitle: "Importar lançamentos",
+    modalImportSub: "Cole o texto, uma linha por lançamento: máquina | ferramenta | quantidade | data (opcional). O app só soma ao uso, nada é apagado.",
+    importTextLabel: "Texto dos lançamentos",
+    importDateLabel: "Data e hora (para linhas sem data)",
+    importPlaceholder: "MC 5 | T01 | 120\nMC 7 | T05 | 3,5 | 2026-12-12 14:30",
+    importEmpty: "Cole o texto acima para ver a prévia.",
+    importSummary: (ok, err) => {
+      const a = ok === 1 ? '1 lançamento pronto' : `${ok} lançamentos prontos`;
+      if(!err) return a;
+      const b = err === 1 ? '1 linha com erro (não será aplicada)' : `${err} linhas com erro (não serão aplicadas)`;
+      return `${a} · ${b}`;
+    },
+    importLine: (n) => `Linha ${n}`,
+    btnConfirmImport: (n) => n > 0 ? `Importar ${n}` : "Importar",
+    importNothing: "Nenhuma linha válida para importar.",
+    importDone: (n) => n === 1 ? '1 lançamento importado.' : `${n} lançamentos importados.`,
+    importErr: {
+      format: () => "formato inválido (use máquina | ferramenta | quantidade)",
+      machine: (m) => `máquina "${m}" não encontrada`,
+      tool: (tn, m) => `ferramenta "${tn}" não encontrada em ${m}`,
+      ambiguous: (tn, m) => `há mais de uma ferramenta "${tn}" em ${m}`,
+      amount: (a) => `quantidade inválida "${a}"`,
+      date: (d) => `data inválida "${d}" (use 2026-12-12 14:30)`,
+      duplicate: () => "igual a um lançamento que já está no histórico",
+      dupText: () => "repetida no texto",
+    },
   },
   ja: {
     title: "工具管理",
@@ -1530,6 +1619,28 @@ const I18N = {
     btnConfirmCopy: "コピー",
     copyNoneSelected: "工具を1つ以上選択してください。",
     copyDone: (n, to) => `${n}件の工具を${to}にコピーしました。`,
+    importBtn: "📥 記録を取り込む",
+    modalImportTitle: "記録を取り込む",
+    modalImportSub: "1行に1件ずつ貼り付けてください:機械 | 工具 | 数量 | 日時(任意)。使用量に加算するだけで、何も削除しません。",
+    importTextLabel: "記録のテキスト",
+    importDateLabel: "日時(日時のない行に使用)",
+    importPlaceholder: "MC 5 | T01 | 120\nMC 7 | T05 | 3,5 | 2026-12-12 14:30",
+    importEmpty: "上にテキストを貼り付けるとプレビューが表示されます。",
+    importSummary: (ok, err) => err ? `取り込み可能 ${ok}件 · エラー ${err}行(反映されません)` : `取り込み可能 ${ok}件`,
+    importLine: (n) => `${n}行目`,
+    btnConfirmImport: (n) => n > 0 ? `${n}件を取り込む` : "取り込む",
+    importNothing: "取り込める行がありません。",
+    importDone: (n) => `${n}件の記録を取り込みました。`,
+    importErr: {
+      format: () => "形式が正しくありません(機械 | 工具 | 数量)",
+      machine: (m) => `機械「${m}」が見つかりません`,
+      tool: (tn, m) => `${m}に工具「${tn}」が見つかりません`,
+      ambiguous: (tn, m) => `${m}に「${tn}」という工具が複数あります`,
+      amount: (a) => `数量「${a}」が正しくありません`,
+      date: (d) => `日時「${d}」が正しくありません(例 2026-12-12 14:30)`,
+      duplicate: () => "履歴にある記録と同じです",
+      dupText: () => "テキスト内で重複しています",
+    },
   }
 };
 
@@ -1540,7 +1651,7 @@ let searchTerm = '';
 const STORAGE_KEY = 'ferramentas_tools_v1';
 const SORTMODE_KEY = 'ferramentas_sortmode_v1';
 const MACHINES_KEY = 'ferramentas_machines_v1';
-const APP_VERSION = 'v2026.10.3';
+const APP_VERSION = 'v2026.12.1';
 const LAST_BACKUP_KEY = 'ferramentas_lastbackup_v1';
 const BACKUP_WARN_DAYS = 7;
 const ACTIVE_MACHINE_KEY = 'ferramentas_activemachine_v1';
@@ -2006,6 +2117,180 @@ document.getElementById('confirmBatch').addEventListener('click', () => {
   saveTools();
   render();
   alert(dict.batchDone(selectedIds.length, fmtNum(amount)));
+});
+
+/* ---------- importar lançamentos (texto colado) ----------
+   Formato: uma linha por lançamento
+     máquina | ferramenta | quantidade | data opcional
+   Ex.: MC 5 | T01 | 120
+        MC 7 | T05 | 3,5 | 2026-12-12 14:30
+   Também aceita ; ou TAB como separador, caracteres de largura total (｜０-９),
+   vírgula decimal e data com / . Linhas vazias ou começando com # são ignoradas.
+   Só SOMA ao uso e anota no histórico, igual ao "+ Registrar". Nunca apaga nada. */
+function importNorm(str){
+  return String(str == null ? '' : str).normalize('NFKC').toLowerCase().replace(/\s+/g, '');
+}
+
+function parseImportDate(raw){
+  const m = String(raw).normalize('NFKC').trim()
+    .match(/^(\d{4})[-\/.](\d{1,2})[-\/.](\d{1,2})(?:(?:\s+|T)(\d{1,2}):(\d{2}))?$/);
+  if(!m) return null;
+  const y = +m[1], mo = +m[2], d = +m[3];
+  const hasTime = m[4] !== undefined;
+  const h = hasTime ? +m[4] : 12, mi = hasTime ? +m[5] : 0;
+  if(h > 23 || mi > 59) return null;
+  const dt = new Date(y, mo - 1, d, h, mi, 0, 0);
+  if(dt.getFullYear() !== y || dt.getMonth() !== mo - 1 || dt.getDate() !== d) return null;
+  return dt.toISOString();
+}
+
+// função pura: não mexe em nada, só diz o que seria aplicado
+function parseImportText(text, toolList, machineList, defaultDateISO){
+  const ok = [];
+  const errors = [];
+  const lines = String(text == null ? '' : text).replace(/[​-‍﻿]/g, '').split(/\r\n|\r|\n/);
+  lines.forEach((rawLine, i) => {
+    const lineNo = i + 1;
+    const line = rawLine.normalize('NFKC').trim();
+    if(!line || line.startsWith('#') || line.startsWith('//')) return;
+    const err = (code, args) => errors.push({ lineNo, line: rawLine.trim(), code, args: args || [] });
+
+    const parts = line.split(/\s*[|;\t]\s*/).map(x => x.trim());
+    while(parts.length && parts[parts.length - 1] === '') parts.pop();
+    if(parts.length < 3 || parts.length > 4 || !parts[0] || !parts[1] || !parts[2]){
+      err('format'); return;
+    }
+    const [mRaw, tRaw, aRaw, dRaw] = parts;
+
+    const mKey = importNorm(mRaw);
+    const machine = machineList.find(m => importNorm(m.name) === mKey)
+      || machineList.find(m => importNorm(m.id) === mKey);
+    if(!machine){ err('machine', [mRaw]); return; }
+
+    const tKey = importNorm(tRaw);
+    const matches = toolList.filter(x => (x.machine || 'A') === machine.id && importNorm(x.name) === tKey);
+    if(matches.length === 0){ err('tool', [tRaw, machine.name]); return; }
+    if(matches.length > 1){ err('ambiguous', [tRaw, machine.name]); return; }
+    const tool = matches[0];
+
+    const aStr = aRaw.replace(',', '.');
+    const amount = /^\d+(\.\d+)?$/.test(aStr) ? parseFloat(aStr) : NaN;
+    if(!(amount > 0)){ err('amount', [aRaw]); return; }
+
+    let dateISO = defaultDateISO;
+    if(dRaw){
+      dateISO = parseImportDate(dRaw);
+      if(!dateISO){ err('date', [dRaw]); return; }
+    }
+
+    const sameEntry = (dIso, amt) => Math.abs(new Date(dIso) - new Date(dateISO)) < 60000 && Math.abs(amt - amount) < 1e-9;
+    if((tool.history || []).some(h => h.type === 'add' && sameEntry(h.date, h.amount))){
+      err('duplicate'); return;
+    }
+    if(ok.some(e => e.tool === tool && sameEntry(e.dateISO, e.amount))){
+      err('dupText'); return;
+    }
+
+    ok.push({ lineNo, line: rawLine.trim(), tool, machine, amount, dateISO, explicitDate: !!dRaw });
+  });
+  return { ok, errors };
+}
+
+const importOverlay = document.getElementById('importOverlay');
+
+function importDefaultDateISO(){
+  const v = document.getElementById('i-datetime').value;
+  const d = v ? new Date(v) : new Date();
+  return isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+}
+
+function fmtImportDate(iso){
+  const d = new Date(iso);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+function renderImportPreview(){
+  const dict = t();
+  const text = document.getElementById('i-text').value;
+  const summaryEl = document.getElementById('importSummary');
+  const previewEl = document.getElementById('importPreview');
+  const btn = document.getElementById('confirmImport');
+  const res = parseImportText(text, tools, machines, importDefaultDateISO());
+
+  if(!res.ok.length && !res.errors.length){
+    summaryEl.textContent = dict.importEmpty;
+    previewEl.innerHTML = '';
+    btn.textContent = dict.btnConfirmImport(0);
+    btn.disabled = true;
+    return;
+  }
+
+  // mostra o antes → depois, somando quando a mesma ferramenta aparece em mais de uma linha
+  const running = new Map();
+  const rows = [];
+  res.ok.forEach(e => {
+    const before = running.has(e.tool) ? running.get(e.tool) : e.tool.used;
+    const after = before + e.amount;
+    running.set(e.tool, after);
+    const unitLabel = dict.unitLabel[e.tool.unit] || e.tool.unit;
+    const pct = e.tool.maxlife > 0 ? Math.round(after / e.tool.maxlife * 100) : 0;
+    rows.push({ lineNo: e.lineNo, html: `
+      <div class="import-row ok">
+        <span class="mark">✓</span> <span class="n">${escapeHtml(e.machine.name)} · ${escapeHtml(e.tool.name)}</span>
+        <b>+${fmtNum(e.amount)}</b> ${escapeHtml(unitLabel)}<br>
+        <span class="m">${fmtNum(before)} → ${fmtNum(after)} / ${fmtNum(e.tool.maxlife)} (${pct}%)${e.explicitDate ? ' · ' + fmtImportDate(e.dateISO) : ''}</span>
+      </div>` });
+  });
+  res.errors.forEach(e => {
+    const why = dict.importErr[e.code](...e.args);
+    rows.push({ lineNo: e.lineNo, html: `
+      <div class="import-row err">
+        <span class="mark">✗</span> ${escapeHtml(dict.importLine(e.lineNo))}: <span class="src">${escapeHtml(e.line)}</span><br>
+        <span class="why">${escapeHtml(why)}</span>
+      </div>` });
+  });
+  rows.sort((a, b) => a.lineNo - b.lineNo);
+
+  summaryEl.textContent = dict.importSummary(res.ok.length, res.errors.length);
+  previewEl.innerHTML = rows.map(r => r.html).join('');
+  btn.textContent = dict.btnConfirmImport(res.ok.length);
+  btn.disabled = res.ok.length === 0;
+}
+
+function openImportModal(){
+  const dict = t();
+  const ta = document.getElementById('i-text');
+  ta.value = '';
+  ta.placeholder = dict.importPlaceholder;
+  document.getElementById('i-datetime').value = nowDatetimeLocalValue();
+  renderImportPreview();
+  importOverlay.classList.add('open');
+}
+
+document.getElementById('btnImport').addEventListener('click', openImportModal);
+document.getElementById('cancelImport').addEventListener('click', () => importOverlay.classList.remove('open'));
+document.getElementById('i-text').addEventListener('input', renderImportPreview);
+document.getElementById('i-datetime').addEventListener('input', renderImportPreview);
+document.getElementById('i-datetime').addEventListener('change', renderImportPreview);
+
+document.getElementById('confirmImport').addEventListener('click', () => {
+  const dict = t();
+  // analisa de novo na hora de confirmar, para aplicar exatamente o que a prévia mostra agora
+  const res = parseImportText(document.getElementById('i-text').value, tools, machines, importDefaultDateISO());
+  if(!res.ok.length){
+    alert(dict.importNothing);
+    return;
+  }
+  res.ok.forEach(e => {
+    e.tool.used += e.amount;
+    if(!Array.isArray(e.tool.history)) e.tool.history = [];
+    e.tool.history.push({ type: 'add', date: e.dateISO, amount: e.amount, unit: e.tool.unit });
+  });
+  importOverlay.classList.remove('open');
+  saveTools();
+  render();
+  alert(dict.importDone(res.ok.length));
 });
 
 /* ---------- modal: copiar ferramentas para a outra máquina ---------- */
