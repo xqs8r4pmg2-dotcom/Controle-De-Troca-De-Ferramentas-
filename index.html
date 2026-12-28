@@ -722,6 +722,7 @@ header p{ margin: 2px 0 0; color: var(--muted); font-size: 10.5px; }
 .backup-status.danger{ color: var(--danger); border-color: rgba(255,93,93,0.6); background: rgba(255,93,93,0.08); }
 .app-version{ text-align:center; color: var(--muted); font-size: 11px; margin-top: 6px; }
 footer{ text-align:center; color: var(--line); font-size: 11px; margin-top: 20px; }
+.offline-ok{ text-align:center; color: var(--good); font-size: 11px; margin-top: 6px; }
 .savenote{ text-align:center; color: var(--muted); font-size:11px; margin-top:4px; min-height:14px; }
 
 /* ---- área de relatório (impressão / PDF) ---- */
@@ -1002,6 +1003,7 @@ body.printing #reportArea{
 
   <div class="savenote" id="saveNote"></div>
   <footer data-i18n="footer">dados salvos automaticamente neste aparelho, offline</footer>
+  <div class="offline-ok" id="offlineOk" data-i18n="offlineReady" hidden>✓ pronto para usar sem internet</div>
   <div class="app-version" id="appVersion"></div>
 </div>
 
@@ -1278,6 +1280,7 @@ const I18N = {
     unitHours: "Horas", unitPieces: "Peças", unitCycles: "Ciclos",
     btnCancel: "Cancelar", btnSave: "Salvar",
     footer: "dados salvos automaticamente neste aparelho, offline",
+    offlineReady: "✓ pronto para usar sem internet",
     empty: "Nenhuma ferramenta cadastrada ainda.\nToque em \"+ Nova ferramenta\" para começar.",
     filterLabel: "Filtrar por peça",
     searchPlaceholder: "Buscar ferramenta, peça, holder...",
@@ -1469,6 +1472,7 @@ const I18N = {
     unitHours: "時間", unitPieces: "個数", unitCycles: "サイクル",
     btnCancel: "キャンセル", btnSave: "保存",
     footer: "データはこの端末にオフラインで自動保存されます",
+    offlineReady: "✓ インターネットなしでも使えます",
     empty: "登録された工具はまだありません。\n「+ 新しい工具」をタップして開始してください。",
     filterLabel: "製品モデルで絞り込み",
     searchPlaceholder: "工具・製品・ホルダーを検索...",
@@ -1651,7 +1655,7 @@ let searchTerm = '';
 const STORAGE_KEY = 'ferramentas_tools_v1';
 const SORTMODE_KEY = 'ferramentas_sortmode_v1';
 const MACHINES_KEY = 'ferramentas_machines_v1';
-const APP_VERSION = 'v2026.12.1';
+const APP_VERSION = 'v2026.12.2';
 const LAST_BACKUP_KEY = 'ferramentas_lastbackup_v1';
 const BACKUP_WARN_DAYS = 7;
 const ACTIVE_MACHINE_KEY = 'ferramentas_activemachine_v1';
@@ -3400,6 +3404,26 @@ function conditionLabel(code, dict){
 /* ---------- init ---------- */
 loadTools();
 applyLang('pt');
+
+/* ---------- abrir sem internet: guarda uma cópia do app no aparelho ----------
+   Não mexe nos dados salvos. Quando a cópia está completa, mostra o aviso verde. */
+(function(){
+  if(!('serviceWorker' in navigator)) return;
+  window.addEventListener('load', async () => {
+    try{
+      await navigator.serviceWorker.register('./service-worker.js', { scope: './', updateViaCache: 'none' });
+    } catch(e){ /* sem internet: segue com o que já está guardado */ }
+    try{
+      const registro = await navigator.serviceWorker.ready;
+      if(document.fonts) await document.fonts.ready;
+      const letras = performance.getEntriesByType('resource').map(r => r.name)
+        .filter(nome => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(nome));
+      const canal = new MessageChannel();
+      canal.port1.onmessage = (ev) => { document.getElementById('offlineOk').hidden = !ev.data.pronto; };
+      registro.active.postMessage({ tipo: 'preparar', letras }, [canal.port2]);
+    } catch(e){ /* o app funciona igual, só não confirma o modo sem internet */ }
+  });
+})();
 </script>
 
 </body>
